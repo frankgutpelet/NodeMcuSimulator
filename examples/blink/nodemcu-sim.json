@@ -1,0 +1,12 @@
+{
+  "name": "Blink-Beispiel",
+  "sketch": "code/main",
+  "pins": {
+    "D1": { "label": "Relais" },
+    "D3": { "label": "Taster", "input": "button" },
+    "D4": { "label": "Onboard-LED" },
+    "D7": { "label": "Schalter", "input": "switch", "initial": 1 },
+    "A0": { "label": "Poti" }
+  },
+  "sensors": []
+}

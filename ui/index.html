@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NodeMCU-Simulator</title>
+<style>
+:root {
+	--bg: #0d1117; --panel: #161b22; --panel2: #1c232d; --line: #2a323e;
+	--text: #e6edf3; --mute: #8b949e; --faint: #5b6573;
+	--accent: #39c5cf; --amber: #ffb020; --red: #f85149; --green: #3fb950;
+	--pcb: #14324a; --pcb-edge: #0c2233;
+	--mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+header h1 { margin: 0; font-size: 16px; font-weight: 650; }
+header h1 small { color: var(--mute); font-weight: 500; margin-left: 6px; }
+.grow { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--panel2); color: var(--mute); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.ok { color: var(--green); } .pill.warn { color: var(--amber); } .pill.bad { color: var(--red); }
+.meta { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+a.btn, button { font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+a.btn:hover, button:hover { border-color: #3a4554; }
+button:active { transform: translateY(1px); }
+a.btn.primary { background: var(--accent); color: #062a2d; border-color: var(--accent); }
+button.danger { color: var(--red); }
+
+main { display: grid; grid-template-columns: 430px minmax(0, 1fr); gap: 20px; padding: 20px; max-width: 1400px; margin: 0 auto; }
+@media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+section.panel h2 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); font-weight: 650; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+section.panel h2 label { text-transform: none; letter-spacing: 0; font-weight: 500; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+/* ---------- Board ---------- */
+.boardwrap { display: flex; justify-content: center; padding: 8px 0 4px; }
+.board { position: relative; width: 400px; height: 540px; }
+.pcb { position: absolute; left: 95px; top: 0; width: 210px; height: 540px; background: var(--pcb); border: 2px solid var(--pcb-edge); border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+.module { position: absolute; left: 35px; top: 10px; width: 136px; height: 180px; background: #0f1a24; border-radius: 4px; }
+.antenna { position: absolute; left: 10px; right: 10px; top: 8px; height: 34px; border: 2px solid #c9a227; border-bottom: none; border-radius: 2px; background: repeating-linear-gradient(90deg, transparent 0 9px, #c9a227 9px 11px); opacity: .85; }
+.shield { position: absolute; left: 8px; right: 8px; top: 52px; bottom: 8px; border-radius: 3px; background: linear-gradient(135deg, #b9c1c9, #8b949e 60%, #a3abb3); color: #2b3138; font: 700 11px/1.3 var(--mono); padding: 12px 8px; text-align: center; }
+.shield .wifi { margin-top: 8px; font-size: 10px; font-weight: 600; }
+.chip { position: absolute; left: 58px; top: 300px; width: 90px; height: 56px; background: #0b0f14; border-radius: 3px; color: #6e7781; font: 600 9px/56px var(--mono); text-align: center; }
+.usb { position: absolute; left: 70px; bottom: -6px; width: 66px; height: 34px; background: linear-gradient(#c3cad1, #8b949e); border-radius: 3px; }
+.hwbtn { position: absolute; bottom: 44px; width: 26px; height: 18px; background: #2b3138; border-radius: 3px; color: var(--mute); font: 600 8px/18px var(--mono); text-align: center; }
+.hwbtn::after { content: ""; position: absolute; left: 7px; top: -9px; width: 12px; height: 12px; border-radius: 50%; background: #11161c; }
+.led { position: absolute; width: 10px; height: 6px; border-radius: 2px; background: #1b3550; }
+.led.on { background: #5aa7ff; box-shadow: 0 0 10px 3px rgba(90,167,255,.75); }
+.boardname { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; color: rgba(255,255,255,.55); font: 700 12px var(--mono); letter-spacing: .1em; }
+
+.bpin { position: absolute; height: 26px; display: flex; align-items: center; gap: 7px; font: 600 11px var(--mono); color: var(--mute); }
+.bpin.left { flex-direction: row-reverse; right: 400px; }
+.bpin .dot { width: 16px; height: 16px; border-radius: 50%; background: #c9a227; border: 3px solid #8a6d12; flex: none; transition: background .15s, box-shadow .15s; }
+.bpin .name { width: 32px; color: #c9d1d9; }
+.bpin.left .name { text-align: right; }
+.bpin .lbl { max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-family: system-ui, sans-serif; font-weight: 500; }
+.bpin.io { cursor: default; }
+.bpin.io .dot { background: #3a4554; border-color: #57606a; }
+.bpin.used .lbl { color: var(--mute); }
+.bpin.out.high .dot { background: var(--amber); border-color: #ffd27a; box-shadow: 0 0 12px 2px rgba(255,176,32,.7); }
+.bpin.out.low .dot { background: #4a3a14; border-color: #a7761a; }
+.bpin.in.high .dot { background: var(--accent); border-color: #9be7ec; }
+.bpin.in.low .dot { background: #12383c; border-color: #2b8a91; }
+.bpin.in { cursor: pointer; }
+.bpin.in:hover .dot { outline: 2px solid rgba(57,197,207,.5); outline-offset: 2px; }
+.bpin.pulse .dot { animation: pulse .5s; }
+.bpin.sel .name { color: var(--accent); }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,176,32,.9); } 100% { box-shadow: 0 0 0 12px rgba(255,176,32,0); } }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; color: var(--mute); font-size: 12px; margin-top: 6px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.legend .l1::before { background: var(--amber); } .legend .l2::before { background: #4a3a14; border: 1px solid #a7761a; }
+.legend .l3::before { background: var(--accent); } .legend .l4::before { background: #12383c; border: 1px solid #2b8a91; }
+
+/* ---------- Pin-Karten ---------- */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; transition: border-color .2s; }
+.card.sel { border-color: var(--accent); }
+.card .title { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .sub { grid-column: 1; color: var(--mute); font: 12px var(--mono); }
+.card .since { grid-column: 1 / -1; color: var(--faint); font-size: 12px; }
+.card .ctl { grid-row: 1 / span 2; grid-column: 2; display: flex; align-items: center; }
+.card.unset { opacity: .55; }
+.empty { color: var(--mute); font-size: 13px; padding: 4px 2px; }
+
+.bulb { width: 30px; height: 30px; border-radius: 50%; background: #3b2f12; border: 2px solid #6e5418; position: relative; }
+.bulb.on { background: var(--amber); border-color: #ffd27a; box-shadow: 0 0 18px 4px rgba(255,176,32,.6); }
+.bulb.pulse { animation: pulse .5s; }
+.level { font: 700 12px var(--mono); margin-right: 10px; color: var(--mute); }
+.level.hi { color: var(--text); }
+
+.toggle { width: 52px; height: 30px; border-radius: 99px; background: #12383c; border: 1px solid #2b8a91; position: relative; cursor: pointer; padding: 0; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #9aa4ae; transition: transform .15s, background .15s; }
+.toggle.on { background: var(--accent); border-color: var(--accent); }
+.toggle.on::after { transform: translateX(22px); background: #fff; }
+.push { width: 64px; height: 40px; border-radius: 10px; background: linear-gradient(#2c3642, #1f2731); border: 1px solid #3a4554; box-shadow: 0 3px 0 #0b0f14; color: var(--mute); font-size: 11px; justify-content: center; user-select: none; touch-action: none; }
+.push.down { transform: translateY(3px); box-shadow: 0 0 0 #0b0f14; background: var(--accent); color: #062a2d; }
+
+/* ---------- Analog / Sensoren / Steuerung ---------- */
+.row { display: grid; grid-template-columns: 150px 1fr 90px; gap: 12px; align-items: center; padding: 8px 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .name { font-weight: 600; }
+.row .name small { display: block; color: var(--mute); font-weight: 500; font-size: 12px; }
+.row input[type=number] { width: 90px; font: 13px var(--mono); color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.row .extra { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 12px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.controls .sw { display: flex; align-items: center; gap: 8px; margin-right: 8px; }
+
+/* ---------- Serial ---------- */
+.serialbar { display: flex; gap: 8px; align-items: center; }
+#serial { margin: 0; height: 340px; overflow: auto; background: #0a0d12; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; color: #c9d1d9; }
+#serial .boot { color: var(--amber); }
+.full { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<header>
+	<h1>NodeMCU-Simulator <small id="pname"></small></h1>
+	<span class="pill" id="conn">verbinde&hellip;</span>
+	<span class="meta" id="uptime"></span>
+	<span class="grow"></span>
+	<a class="btn primary" id="weblink" href="#" target="_blank">Webinterface &#8599;</a>
+</header>
+
+<main>
+	<div>
+		<section class="panel">
+			<h2>Board <label><input type="checkbox" id="showAll"> alle Pins in der Liste</label></h2>
+			<div class="boardwrap"><div class="board" id="board"></div></div>
+			<div class="legend"><span class="l1">Ausgang HIGH</span><span class="l2">Ausgang LOW</span><span class="l3">Eingang HIGH</span><span class="l4">Eingang LOW</span></div>
+		</section>
+	</div>
+
+	<div>
+		<section class="panel">
+			<h2>Ausg&auml;nge</h2>
+			<div class="cards" id="outputs"></div>
+		</section>
+		<section class="panel">
+			<h2>Eing&auml;nge <span class="meta">Taster: gedr&uuml;ckt halten &middot; Schalter: klicken</span></h2>
+			<div class="cards" id="inputs"></div>
+		</section>
+		<section class="panel">
+			<h2>Analog &amp; Sensoren</h2>
+			<div id="analog"></div>
+		</section>
+		<section class="panel">
+			<h2>Steuerung</h2>
+			<div class="controls">
+				<span class="sw"><button class="toggle on" id="wifiSw" title="WLAN-Ausfall simulieren"></button> <span id="wifiTxt">WLAN verbunden</span></span>
+				<button id="btnRestart">&#8635; Neustart</button>
+				<button class="danger" id="btnEeprom">EEPROM l&ouml;schen</button>
+				<span class="meta" id="offlineTxt"></span>
+			</div>
+		</section>
+	</div>
+
+	<section class="panel full">
+		<h2>Serial-Monitor
+			<span class="serialbar">
+				<label><input type="checkbox" id="autoscroll" checked> automatisch scrollen</label>
+				<button id="btnClear">Leeren</button>
+			</span>
+		</h2>
+		<pre id="serial"></pre>
+	</section>
+</main>
+
+<script>
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+
+// NodeMCU v2/v3: Pinleisten von oben (Antenne) nach unten (USB)
+var LEFT = ["A0", "RSV", "RSV", "SD3", "SD2", "SD1", "CMD", "SD0", "CLK", "GND", "3V3", "EN", "RST", "GND", "Vin"];
+var RIGHT = ["D0", "D1", "D2", "D3", "D4", "3V3", "GND", "D5", "D6", "D7", "D8", "RX", "TX", "GND", "3V3"];
+var GPIO = { D0: 16, D1: 5, D2: 4, D3: 0, D4: 2, D5: 14, D6: 12, D7: 13, D8: 15, RX: 3, TX: 1 };
+var NAME = {}; Object.keys(GPIO).forEach(function (k) { NAME[GPIO[k]] = k; });
+var NOTES = { 16: "kein Pull-up, kein Interrupt", 0: "Boot-Pin", 2: "Boot-Pin, Onboard-LED (LOW = an)", 15: "Boot-Pin, beim Start LOW" };
+
+var cfg = { pins: {} };
+var state = null, boot = null, serialPos = 0, selected = null;
+var lastChanges = {}, cardSig = "", sensorSig = "", restarting = false;
+
+function api(path, body) {
+	return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+		.then(function () { return poll(true); });
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function pinCfg(gpio) { return (cfg.pins || {})[NAME[gpio]] || {}; }
+// Beschriftung: nodemcu-sim.json, sonst Kommentar am pinMode()-Aufruf im Sketch
+function label(gpio) {
+	if (pinCfg(gpio).label) return pinCfg(gpio).label;
+	var p = state && state.pins[gpio];
+	return (p && p.label) || "";
+}
+function isOut(p) { return p.mode === "OUTPUT" || p.mode === "OUTPUT_OPEN_DRAIN"; }
+function inputKind(p) { return pinCfg(p.gpio).input === "button" ? "button" : "switch"; }
+function activeLevel(p) { return p.mode === "INPUT_PULLUP" ? 0 : 1; }
+function ago(ms) {
+	if (ms < 1000) return "gerade eben";
+	var s = Math.floor(ms / 1000);
+	if (s < 60) return "vor " + s + " s";
+	var m = Math.floor(s / 60);
+	if (m < 60) return "vor " + m + " min " + (s % 60) + " s";
+	return "vor " + Math.floor(m / 60) + " h " + (m % 60) + " min";
+}
+function fmtUptime(ms) {
+	var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+	return "Laufzeit " + (h ? h + " h " : "") + m + " min " + (s % 60) + " s";
+}
+function modeText(p) {
+	return { OUTPUT: "Ausgang", OUTPUT_OPEN_DRAIN: "Ausgang (Open Drain)", INPUT: "Eingang", INPUT_PULLUP: "Eingang, Pull-up",
+		INPUT_PULLDOWN_16: "Eingang, Pull-down", UNSET: "nicht initialisiert" }[p.mode] || p.mode;
+}
+
+// ---------------------------------------------------------------- Board
+
+function buildBoard() {
+	var b = $("board");
+	var h = '<div class="pcb">' +
+		'<div class="module"><div class="antenna"></div><div class="shield">ESP8266MOD<div class="wifi">NodeMCU-Sim<br>Wi-Fi</div></div></div>' +
+		'<div class="led" id="ledModule" style="left:150px;top:22px"></div>' +
+		'<div class="chip">CP2102</div>' +
+		'<div class="hwbtn" style="left:22px">RST</div><div class="hwbtn" style="right:22px">FLASH</div>' +
+		'<div class="led" id="ledBoard" style="left:100px;top:440px"></div>' +
+		'<div class="boardname">NodeMCU v3</div>' +
+		'<div class="usb"></div></div>';
+	function row(name, i, side) {
+		var top = 14 + i * 34;
+		var gpio = GPIO[name];
+		var io = gpio !== undefined || name === "A0";
+		var pos = side === "left" ? "right:" + (400 - 95 - 2) + "px;" : "left:" + (95 + 210 - 23) + "px;";
+		return '<div class="bpin ' + side + (io ? " io" : "") + '" data-name="' + name + '" ' + (gpio !== undefined ? 'data-gpio="' + gpio + '"' : "") +
+			' style="top:' + top + "px;" + (side === "left" ? "right:" + (400 - 95 - 23) + "px" : "left:" + (95 + 210 - 23) + "px") + '">' +
+			'<span class="dot"></span><span class="name">' + name + '</span><span class="lbl"></span></div>';
+	}
+	LEFT.forEach(function (n, i) { h += row(n, i, "left"); });
+	RIGHT.forEach(function (n, i) { h += row(n, i, "right"); });
+	b.innerHTML = h;
+	b.querySelectorAll(".bpin[data-gpio]").forEach(function (el) {
+		var gpio = +el.dataset.gpio;
+		bindInput(el, gpio);
+		el.addEventListener("click", function () { select(gpio); });
+	});
+}
+
+function select(gpio) {
+	selected = gpio;
+	document.querySelectorAll(".card.sel, .bpin.sel").forEach(function (e) { e.classList.remove("sel"); });
+	var c = document.querySelector('.card[data-gpio="' + gpio + '"]');
+	if (c) { c.classList.add("sel"); c.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+	var b = document.querySelector('.bpin[data-gpio="' + gpio + '"]');
+	if (b) b.classList.add("sel");
+}
+
+// Eingang bedienen: Schalter klicken, Taster halten (Board und Karte)
+function bindInput(el, gpio) {
+	var held = false;
+	el.addEventListener("pointerdown", function (ev) {
+		var p = state && state.pins[gpio];
+		if (!p || isOut(p) || inputKind(p) !== "button") return;
+		held = true;
+		el.setPointerCapture(ev.pointerId);
+		el.classList.add("down");
+		api("/api/pin", { pin: gpio, value: activeLevel(p) });
+	});
+	function release() {
+		if (!held) return;
+		held = false;
+		el.classList.remove("down");
+		var p = state.pins[gpio];
+		api("/api/pin", { pin: gpio, value: 1 - activeLevel(p) });
+	}
+	el.addEventListener("pointerup", release);
+	el.addEventListener("pointercancel", release);
+	el.addEventListener("click", function () {
+		var p = state && state.pins[gpio];
+		if (!p || isOut(p) || inputKind(p) !== "switch" || !el.classList.contains("in") && !el.classList.contains("toggle")) return;
+		api("/api/pin", { pin: gpio, value: p.value ? 0 : 1 });
+	});
+}
+
+function renderBoard() {
+	document.querySelectorAll(".bpin[data-gpio]").forEach(function (el) {
+		var p = state.pins[+el.dataset.gpio];
+		var out = isOut(p), used = p.used || !!label(p.gpio);
+		el.classList.toggle("used", used);
+		el.classList.toggle("out", used && out);
+		el.classList.toggle("in", used && !out);
+		el.classList.toggle("high", p.value === 1);
+		el.classList.toggle("low", p.value === 0);
+		var dot = el.querySelector(".dot");
+		dot.style.opacity = (out && p.pwm >= 0) ? (0.35 + 0.65 * p.pwm / state.pwmRange) : "";
+		el.querySelector(".lbl").textContent = label(p.gpio);
+		el.title = NAME[p.gpio] + " = GPIO" + p.gpio + (label(p.gpio) ? " · " + label(p.gpio) : "") + " · " + modeText(p) + " · " + (p.value ? "HIGH" : "LOW");
+		pulse(el, p);
+	});
+	var a0 = document.querySelector('.bpin[data-name="A0"]');
+	a0.classList.toggle("used", state.a0Used);
+	a0.querySelector(".lbl").textContent = (cfg.pins && cfg.pins.A0 && cfg.pins.A0.label) || (state.a0Used ? state.analog : "");
+	// Onboard-LEDs (LOW = an): GPIO2 am Modul, GPIO16 auf dem Board
+	$("ledModule").classList.toggle("on", state.pins[2].used && isOut(state.pins[2]) && state.pins[2].value === 0);
+	$("ledBoard").classList.toggle("on", state.pins[16].used && isOut(state.pins[16]) && state.pins[16].value === 0);
+}
+
+function pulse(el, p) {
+	var key = el.className.indexOf("bpin") >= 0 ? "b" + p.gpio : "c" + p.gpio;
+	var prev = lastChanges[key];
+	lastChanges[key] = p.changes;
+	// kurzer Puls (z.B. 100 ms Relais) zwischen zwei Abfragen: Pegel gleich, Zaehler gesprungen
+	if (prev !== undefined && p.changes - prev >= 2) {
+		var t = el.classList.contains("card") ? el.querySelector(".bulb") || el : el;
+		t.classList.remove("pulse"); void t.offsetWidth; t.classList.add("pulse");
+	}
+}
+
+// ---------------------------------------------------------------- Karten
+
+function visiblePins() {
+	var all = $("showAll").checked;
+	return state.pins.filter(function (p) {
+		if (NAME[p.gpio] === undefined) return false;
+		return all || p.used || !!label(p.gpio);
+	});
+}
+
+function buildCards() {
+	var vis = visiblePins();
+	var sig = vis.map(function (p) { return p.gpio + p.mode + inputKind(p) + label(p.gpio); }).join("|") + $("showAll").checked;
+	if (sig === cardSig) return;
+	cardSig = sig;
+	var outs = "", ins = "";
+	vis.forEach(function (p) {
+		var name = NAME[p.gpio];
+		var title = label(p.gpio) || name;
+		var head = '<div class="title">' + esc(title) + '</div><div class="sub">' + name + " · GPIO" + p.gpio + " · " + modeText(p) + "</div>";
+		if (isOut(p)) {
+			outs += '<div class="card" data-gpio="' + p.gpio + '">' + head +
+				'<div class="ctl"><span class="level"></span><span class="bulb"></span></div><div class="since"></div></div>';
+		} else {
+			var ctl = inputKind(p) === "button"
+				? '<button class="push" data-gpio="' + p.gpio + '">Taster</button>'
+				: '<button class="toggle" data-gpio="' + p.gpio + '" title="Schalter"></button>';
+			ins += '<div class="card' + (p.mode === "UNSET" ? " unset" : "") + '" data-gpio="' + p.gpio + '">' + head +
+				'<div class="ctl"><span class="level"></span>' + ctl + '</div><div class="since"></div></div>';
+		}
+	});
+	$("outputs").innerHTML = outs || '<div class="empty">Noch kein Pin als Ausgang geschaltet.</div>';
+	$("inputs").innerHTML = ins || '<div class="empty">Noch kein Eingang verwendet.</div>';
+	document.querySelectorAll(".cards .push, .cards .toggle").forEach(function (el) { bindInput(el, +el.dataset.gpio); });
+	document.querySelectorAll(".cards .card").forEach(function (el) {
+		el.addEventListener("click", function () { select(+el.dataset.gpio); });
+	});
+	if (selected !== null) select(selected);
+}
+
+function renderCards() {
+	buildCards();
+	document.querySelectorAll(".cards .card").forEach(function (el) {
+		var p = state.pins[+el.dataset.gpio];
+		var lv = el.querySelector(".level");
+		var since = el.querySelector(".since");
+		if (isOut(p)) {
+			var bulb = el.querySelector(".bulb");
+			var txt = p.value ? "HIGH" : "LOW";
+			if (p.pwm >= 0) txt = "PWM " + Math.round(100 * p.pwm / state.pwmRange) + " %";
+			if (p.tone) txt = "Ton " + p.tone + " Hz";
+			lv.textContent = txt;
+			lv.classList.toggle("hi", !!p.value);
+			bulb.classList.toggle("on", !!p.value);
+			bulb.style.opacity = p.pwm >= 0 ? (0.3 + 0.7 * p.pwm / state.pwmRange) : "";
+			var note = (p.gpio === 2 || p.gpio === 16) ? " · Onboard-LED " + (p.value ? "aus" : "an") : "";
+			since.textContent = (p.changes ? "geändert " + ago(state.uptime - p.changed) : "unverändert") + note;
+		} else {
+			lv.textContent = p.value ? "HIGH" : "LOW";
+			lv.classList.toggle("hi", !!p.value);
+			var t = el.querySelector(".toggle");
+			if (t) t.classList.toggle("on", !!p.value);
+			var note2 = NOTES[p.gpio] ? " · " + NOTES[p.gpio] : "";
+			since.textContent = (p.changes ? "geändert " + ago(state.uptime - p.changed) : "unverändert") + (p.isr ? " · Interrupt" : "") + note2;
+		}
+		pulse(el, p);
+	});
+}
+
+// ---------------------------------------------------------------- Analog & Sensoren
+
+var sendTimers = {};
+function sendLater(key, fn) { clearTimeout(sendTimers[key]); sendTimers[key] = setTimeout(fn, 120); }
+function editing(el) { return document.activeElement === el; }
+
+function buildAnalog() {
+	var sig = state.sensors.map(function (s) { return s.name; }).join("|");
+	if (sig === sensorSig && $("a0Range")) return;
+	sensorSig = sig;
+	var a0lbl = (cfg.pins && cfg.pins.A0 && cfg.pins.A0.label) || "Analogeingang";
+	var h = '<div class="row"><div class="name">A0<small>' + esc(a0lbl) + '</small></div>' +
+		'<input type="range" id="a0Range" min="0" max="1023" step="1"><input type="number" id="a0Num" min="0" max="1023">' +
+		'<div class="extra" id="a0Extra"></div></div>';
+	state.sensors.forEach(function (s, i) {
+		var pin = s.pin >= 0 ? (NAME[s.pin] || "GPIO" + s.pin) + " · " : "";
+		h += '<div class="row" data-sensor="' + esc(s.name) + '"><div class="name">' + esc(s.type.toUpperCase()) +
+			'<small>' + pin + esc(s.name) + '</small></div>' +
+			'<input type="range" class="sRange" min="-20" max="120" step="0.5"><input type="number" class="sNum" min="-55" max="125" step="0.1">' +
+			'<div class="extra"><label><input type="checkbox" class="sDisc"> Sensor getrennt</label><span class="sTxt"></span></div></div>';
+	});
+	$("analog").innerHTML = h;
+	function setA0(v) { sendLater("a0", function () { api("/api/analog", { value: +v }); }); }
+	$("a0Range").addEventListener("input", function () { $("a0Num").value = this.value; setA0(this.value); });
+	$("a0Num").addEventListener("change", function () { $("a0Range").value = this.value; setA0(this.value); });
+	document.querySelectorAll("[data-sensor]").forEach(function (row) {
+		var name = row.dataset.sensor;
+		var r = row.querySelector(".sRange"), n = row.querySelector(".sNum"), d = row.querySelector(".sDisc");
+		function send() { sendLater(name, function () { api("/api/sensor", { name: name, value: +n.value, connected: !d.checked }); }); }
+		r.addEventListener("input", function () { n.value = r.value; send(); });
+		n.addEventListener("change", function () { r.value = n.value; send(); });
+		d.addEventListener("change", send);
+	});
+}
+
+function renderAnalog() {
+	buildAnalog();
+	if (!editing($("a0Range")) && !editing($("a0Num")) && !sendTimers.a0pending) {
+		$("a0Range").value = state.analog;
+		if (!editing($("a0Num"))) $("a0Num").value = state.analog;
+	}
+	$("a0Extra").textContent = (state.analog / 1023 * 3.3).toFixed(2) + " V am Pin" + (state.a0Used ? "" : " · vom Sketch noch nicht gelesen");
+	state.sensors.forEach(function (s) {
+		var row = document.querySelector('[data-sensor="' + s.name + '"]');
+		if (!row) return;
+		var r = row.querySelector(".sRange"), n = row.querySelector(".sNum"), d = row.querySelector(".sDisc");
+		if (!editing(r) && !editing(n)) { r.value = s.value; n.value = s.value; }
+		d.checked = !s.connected;
+		row.querySelector(".sTxt").textContent = s.connected ? s.value.toFixed(2) + " °C" : "liefert -127 (DEVICE_DISCONNECTED_C)";
+	});
+}
+
+// ---------------------------------------------------------------- Serial
+
+var MAX_SERIAL = 200000;
+function appendSerial(text, cls) {
+	var pre = $("serial");
+	var atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+	if (cls) {
+		var span = document.createElement("span");
+		span.className = cls;
+		span.textContent = text;
+		pre.appendChild(span);
+	} else {
+		var last = pre.lastChild;
+		if (last && last.nodeType === 3) last.nodeValue += text; else pre.appendChild(document.createTextNode(text));
+	}
+	while (pre.textContent.length > MAX_SERIAL && pre.firstChild) pre.removeChild(pre.firstChild);
+	if ($("autoscroll").checked && atBottom) pre.scrollTop = pre.scrollHeight;
+}
+
+function pollSerial() {
+	return fetch("/api/serial?since=" + serialPos, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+		if (d.text) appendSerial(d.text.replace(/\r\n/g, "\n"));
+		serialPos = d.pos;
+	});
+}
+
+// ---------------------------------------------------------------- Abfrage
+
+var pollTimer = null;
+function poll(once) {
+	return fetch("/api/state", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
+		if (boot !== null && s.boot !== boot) {
+			var pre = $("serial");
+			var nl = pre.textContent && !/\n$/.test(pre.textContent) ? "\n" : "";
+			appendSerial(nl + "──────── Neustart #" + s.restarts + " ────────\n", "boot");
+			serialPos = 0;
+			lastChanges = {};
+		}
+		boot = s.boot;
+		state = s;
+		restarting = false;
+		render();
+		if (s.serialPos !== serialPos) return pollSerial();
+	}).catch(function () {
+		var c = $("conn");
+		c.className = "pill " + (restarting ? "warn" : "bad");
+		c.textContent = restarting ? "Neustart…" : "sketch.exe nicht erreichbar";
+	}).then(function () {
+		if (once !== true) { clearTimeout(pollTimer); pollTimer = setTimeout(poll, 250); }
+	});
+}
+
+function render() {
+	$("conn").className = "pill ok";
+	$("conn").textContent = "läuft";
+	$("pname").textContent = cfg.name || state.name;
+	document.title = (cfg.name || state.name) + " · NodeMCU-Simulator";
+	$("uptime").textContent = fmtUptime(state.uptime) + (state.restarts ? " · " + state.restarts + " Neustart" + (state.restarts > 1 ? "s" : "") : "");
+	$("weblink").href = "http://localhost:" + state.webPort + "/";
+	$("wifiSw").classList.toggle("on", state.wifi);
+	$("wifiTxt").textContent = state.wifi ? "WLAN verbunden" : "WLAN getrennt";
+	$("offlineTxt").textContent = state.offline ? "offline: nur localhost erreichbar" : "";
+	renderBoard();
+	renderCards();
+	renderAnalog();
+}
+
+$("wifiSw").addEventListener("click", function () { api("/api/control", { action: state.wifi ? "wifi_off" : "wifi_on" }); });
+$("btnRestart").addEventListener("click", function () {
+	restarting = true;
+	fetch("/api/control", { method: "POST", body: JSON.stringify({ action: "restart" }) });
+});
+$("btnEeprom").addEventListener("click", function () {
+	if (!confirm("EEPROM löschen und neu starten? Alle gespeicherten Einstellungen des Projekts gehen verloren.")) return;
+	restarting = true;
+	fetch("/api/control", { method: "POST", body: JSON.stringify({ action: "eeprom_reset" }) });
+});
+$("btnClear").addEventListener("click", function () { $("serial").textContent = ""; });
+$("showAll").addEventListener("change", function () { cardSig = ""; if (state) render(); });
+
+buildBoard();
+fetch("/api/config", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
+	cfg = c || {};
+	cfg.pins = cfg.pins || {};
+}).catch(function () {}).then(function () { poll(); });
+</script>
+</body>
+</html>
